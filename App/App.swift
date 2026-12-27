@@ -118,6 +118,9 @@ struct RemoteView: View {
             }.padding(24)
         }
         .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            Text("by Faouzi").font(.caption2).foregroundStyle(.white.opacity(0.4)).padding(.bottom, 4)
+        }
         .background(Color.black)
         .tint(.white)
         .onAppear { box.reconnect() }
