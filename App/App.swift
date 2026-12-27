@@ -1,8 +1,8 @@
 import SwiftUI
 
 // ===== TON SITE : change seulement ces deux lignes =====
-let siteNom = "ystreamz"
-let siteAdresse = "https://ystreamz.xyz"
+let siteNom = "Arte"
+let siteAdresse = "https://www.arte.tv/fr/"
 
 @main
 struct TelecommandeApp: App {
@@ -153,12 +153,14 @@ struct RemoteView: View {
                         key("plus", "Volume plus", 24)
                         key("minus", "Volume moins", 25)
                     }.background(grey, in: Capsule())
-                    Button("OK long") { box.key(23, long: true) }
-                        .font(.footnote.bold()).frame(width: 72, height: 72).background(grey, in: Circle())
+                    VStack(spacing: 14) {
+                        Button("OK long") { box.key(23, long: true) }
+                            .font(.footnote.bold()).frame(width: 72, height: 72).background(grey, in: Circle())
+                        Button { box.run("am start -a android.intent.action.VIEW -d '\(siteAdresse)'") } label: {
+                            Image(systemName: "play.tv").font(.title3).frame(width: 72, height: 72).background(grey, in: Circle())
+                        }.accessibilityLabel(siteNom)
+                    }
                 }
-                Button(siteNom) { box.run("am start -a android.intent.action.VIEW -d '\(siteAdresse)'") }
-                    .font(.headline).frame(maxWidth: .infinity).padding(14)
-                    .background(grey, in: Capsule())
                 HStack {
                     TextField("Écrire sur la télé", text: $text)
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
