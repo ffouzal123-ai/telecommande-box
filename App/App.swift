@@ -1,5 +1,9 @@
 import SwiftUI
 
+// ===== TON SITE : change seulement ces deux lignes =====
+let siteNom = "Arte"
+let siteAdresse = "https://www.arte.tv/fr/"
+
 @main
 struct TelecommandeApp: App {
     var body: some Scene { WindowGroup { RemoteView().preferredColorScheme(.dark) } }
@@ -23,7 +27,11 @@ final class Box: ObservableObject {
         status = "Connexion…"
         try await adb.connect(host: ip) { Task { @MainActor in self.status = "Accepte la demande sur la télé" } }
         status = "Préparation…"
-        try await adb.startMonkey()
+        do { try await adb.startMonkey(fresh: false) }
+        catch {
+            try await adb.connect(host: ip) {}
+            try await adb.startMonkey(fresh: true)
+        }
         connected = true
         status = "Connecté"
     }
@@ -34,6 +42,44 @@ final class Box: ObservableObject {
             do { try await self.open() } catch { self.status = error.localizedDescription }
         }
     }
+
+    // Au retour dans l'appli : on garde la connexion si elle marche encore.
+    func wake() {
+        enqueue {
+            if self.connected {
+                do { try await self.adb.tell("getvar build.version.sdk", timeout: 2); return }
+                catch { self.connected = false }
+            }
+            do { try await self.open() } catch { self.status = error.localizedDescription }
+        }
+    }
+
+    // Souris : les mouvements s'additionnent pendant que la box travaille.
+    private var px = 0.0, py = 0.0, moving = false
+    private let mouse = "d=; for e in /sys/class/input/event*; do read n < $e/device/name; [ \"$n\" = sunxi-ir-uinput ] && d=/dev/input/${e##*/}; done; "
+
+    func move(_ dx: Double, _ dy: Double) {
+        px += dx; py += dy
+        if moving { return }
+        moving = true
+        enqueue {
+            while abs(self.px) >= 1 || abs(self.py) >= 1 {
+                let x = Int(self.px), y = Int(self.py)
+                self.px -= Double(x); self.py -= Double(y)
+                do {
+                    if !self.connected { try await self.open() }
+                    try await self.adb.shell(self.mouse + "sendevent $d 2 0 \(x); sendevent $d 2 1 \(y); sendevent $d 0 0 0")
+                } catch {
+                    self.connected = false
+                    self.status = error.localizedDescription
+                    self.px = 0; self.py = 0
+                }
+            }
+            self.moving = false
+        }
+    }
+
+    func click() { run(mouse + "sendevent $d 1 272 1; sendevent $d 0 0 0; sendevent $d 1 272 0; sendevent $d 0 0 0") }
 
     private func perform(_ action: @escaping (ADB) async throws -> Void) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -77,6 +123,8 @@ struct RemoteView: View {
     @AppStorage("ip") private var ip = "192.168.1.65"
     @State private var text = ""
     @State private var settings = false
+    @State private var trackpad = false
+    @State private var drag = CGSize.zero
     @Environment(\.scenePhase) private var phase
     private let grey = Color(white: 0.13)
 
@@ -86,6 +134,7 @@ struct RemoteView: View {
                 HStack {
                     Button(box.status) { box.reconnect() }.font(.footnote).foregroundStyle(.secondary)
                     Spacer()
+                    Button { trackpad = true } label: { Image(systemName: "cursorarrow") }
                     Button { settings = true } label: { Image(systemName: "gearshape") }
                     round("power", "Veille", 26, size: 44)
                 }
@@ -107,6 +156,9 @@ struct RemoteView: View {
                     Button("OK long") { box.key(23, long: true) }
                         .font(.footnote.bold()).frame(width: 72, height: 72).background(grey, in: Circle())
                 }
+                Button(siteNom) { box.run("am start -a android.intent.action.VIEW -d '\(siteAdresse)'") }
+                    .font(.headline).frame(maxWidth: .infinity).padding(14)
+                    .background(grey, in: Capsule())
                 HStack {
                     TextField("Écrire sur la télé", text: $text)
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
@@ -123,12 +175,31 @@ struct RemoteView: View {
         }
         .background(Color.black)
         .tint(.white)
-        .onAppear { box.reconnect() }
-        .onChange(of: phase) { if $0 == .active { box.reconnect() } }
+        .onAppear { box.wake() }
+        .sheet(isPresented: $trackpad) { mouseView }
+        .onChange(of: phase) { if $0 == .active { box.wake() } }
         .alert("Adresse IP de la box", isPresented: $settings) {
             TextField("192.168.1.65", text: $ip).keyboardType(.decimalPad)
             Button("Connecter") { box.reconnect() }
         }
+    }
+
+    private var mouseView: some View {
+        VStack(spacing: 16) {
+            Text("Glisse pour bouger, touche pour cliquer").font(.footnote).foregroundStyle(.secondary)
+            RoundedRectangle(cornerRadius: 24).fill(grey)
+                .onTapGesture { box.click() }
+                .gesture(DragGesture(minimumDistance: 4)
+                    .onChanged { v in
+                        box.move((v.translation.width - drag.width) * 2, (v.translation.height - drag.height) * 2)
+                        drag = v.translation
+                    }
+                    .onEnded { _ in drag = .zero })
+            HStack(spacing: 36) {
+                round("chevron.left", "Retour", 4)
+                Button("Fermer") { trackpad = false }
+            }
+        }.padding(24).tint(.white).interactiveDismissDisabled()
     }
 
     private func send() { box.type(text); text = "" }

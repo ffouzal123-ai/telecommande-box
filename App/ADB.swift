@@ -61,12 +61,14 @@ final class ADB {
     }
 
     /// Lance monkey sur la box et garde le canal ouvert (envoi quasi immédiat).
-    func startMonkey() async throws {
+    func startMonkey(fresh: Bool) async throws {
         let guardTask = watchdog(12)
         defer { guardTask.cancel() }
         let id = nextID
         nextID += 1
-        let cmd = "shell:pkill -f 'commands[.]monkey'; monkey --port 1080 >/dev/null 2>&1 & sleep 3; nc 127.0.0.1 1080\0"
+        // On réutilise le monkey déjà lancé : pas d'attente.
+        let kill = fresh ? "pkill -f 'commands[.]monkey'; " : ""
+        let cmd = "shell:pkill -x nc; " + kill + "pgrep -f 'commands[.]monkey' >/dev/null || { monkey --port 1080 >/dev/null 2>&1 & sleep 3; }; nc 127.0.0.1 1080\0"
         try await send(OPEN, id, 0, Data(cmd.utf8))
         while true {
             let m = try await read()
@@ -74,7 +76,7 @@ final class ADB {
             if m.cmd == OKAY { monkey = (id, m.a0); break }
             if m.cmd == CLSE { throw ADBError("Monkey refusé") }
         }
-        try await tell("getvar build.version.sdk", timeout: 8)
+        try await tell("getvar build.version.sdk", timeout: fresh ? 8 : 5)
     }
 
     func tell(_ line: String, timeout: UInt64 = 4) async throws {
