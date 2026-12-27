@@ -14,8 +14,9 @@ private let OKAY: UInt32 = 0x59414b4f, CLSE: UInt32 = 0x45534c43, WRTE: UInt32 =
 final class ADB {
     private var conn: NWConnection?
     private var nextID: UInt32 = 1
+    private var monkey: (local: UInt32, remote: UInt32)?
 
-    func close() { conn?.cancel(); conn = nil }
+    func close() { conn?.cancel(); conn = nil; monkey = nil }
 
     func connect(host: String, onApproval: @escaping () -> Void) async throws {
         close()
@@ -57,6 +58,43 @@ final class ADB {
                 try await send(AUTH, 3, 0, try publicKey(key))
             }
         }
+    }
+
+    /// Lance monkey sur la box et garde le canal ouvert (envoi quasi immédiat).
+    func startMonkey() async throws {
+        let guardTask = watchdog(12)
+        defer { guardTask.cancel() }
+        let id = nextID
+        nextID += 1
+        let cmd = "shell:pkill -f 'commands[.]monkey'; monkey --port 1080 >/dev/null 2>&1 & sleep 3; nc 127.0.0.1 1080\0"
+        try await send(OPEN, id, 0, Data(cmd.utf8))
+        while true {
+            let m = try await read()
+            guard m.a1 == id else { continue }
+            if m.cmd == OKAY { monkey = (id, m.a0); break }
+            if m.cmd == CLSE { throw ADBError("Monkey refusé") }
+        }
+        try await tell("getvar build.version.sdk", timeout: 8)
+    }
+
+    func tell(_ line: String, timeout: UInt64 = 4) async throws {
+        guard let s = monkey else { throw ADBError("Non connecté") }
+        let guardTask = watchdog(timeout)
+        defer { guardTask.cancel() }
+        try await send(WRTE, s.local, s.remote, Data((line + "\n").utf8))
+        var acked = false
+        var reply = Data()
+        while !acked || !reply.contains(10) {
+            let m = try await read()
+            guard m.a1 == s.local else { continue }
+            if m.cmd == OKAY { acked = true }
+            if m.cmd == WRTE {
+                reply.append(m.data)
+                try await send(OKAY, s.local, s.remote, Data())
+            }
+            if m.cmd == CLSE { throw ADBError("Canal fermé") }
+        }
+        if !reply.starts(with: Data("OK".utf8)) { throw ADBError("Commande refusée") }
     }
 
     func shell(_ command: String) async throws {

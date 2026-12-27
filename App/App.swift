@@ -22,6 +22,8 @@ final class Box: ObservableObject {
     private func open() async throws {
         status = "Connexion…"
         try await adb.connect(host: ip) { Task { @MainActor in self.status = "Accepte la demande sur la télé" } }
+        status = "Préparation…"
+        try await adb.startMonkey()
         connected = true
         status = "Connecté"
     }
@@ -33,13 +35,13 @@ final class Box: ObservableObject {
         }
     }
 
-    func run(_ command: String) {
+    private func perform(_ action: @escaping (ADB) async throws -> Void) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         enqueue {
             for attempt in 1...2 {
                 do {
                     if !self.connected { try await self.open() }
-                    try await self.adb.shell(command)
+                    try await action(self.adb)
                     return
                 } catch {
                     self.connected = false
@@ -49,7 +51,19 @@ final class Box: ObservableObject {
         }
     }
 
-    func key(_ code: Int) { run("input keyevent \(code)") }
+    func run(_ command: String) { perform { try await $0.shell(command) } }
+
+    func key(_ code: Int, long: Bool = false) {
+        perform { adb in
+            if long {
+                try await adb.tell("key down \(code)")
+                try await Task.sleep(nanoseconds: 1_000_000_000)
+                try await adb.tell("key up \(code)")
+            } else {
+                try await adb.tell("press \(code)")
+            }
+        }
+    }
 
     func type(_ text: String) {
         let ok = text.folding(options: .diacriticInsensitive, locale: nil)
@@ -90,7 +104,7 @@ struct RemoteView: View {
                         key("plus", "Volume plus", 24)
                         key("minus", "Volume moins", 25)
                     }.background(grey, in: Capsule())
-                    Button("OK long") { box.run("input keyevent --longpress 23") }
+                    Button("OK long") { box.key(23, long: true) }
                         .font(.footnote.bold()).frame(width: 72, height: 72).background(grey, in: Circle())
                 }
                 HStack {
