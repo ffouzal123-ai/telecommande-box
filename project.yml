@@ -1,0 +1,22 @@
+name: Telecommande
+options:
+  bundleIdPrefix: fr.maison
+targets:
+  Telecommande:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [App]
+    scheme: {}
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Ma Box
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSLocalNetworkUsageDescription: Pour piloter ta box TV sur le Wi-Fi.
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
