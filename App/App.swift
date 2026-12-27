@@ -1,8 +1,8 @@
 import SwiftUI
 
 // ===== TON SITE : change seulement ces deux lignes =====
-let siteNom = ystream
-let siteAdresse = https://ystreamz.xyz
+let siteNom = "Arte"
+let siteAdresse = "https://www.arte.tv/fr/"
 
 @main
 struct TelecommandeApp: App {
@@ -191,7 +191,9 @@ struct RemoteView: View {
                 .onTapGesture { box.click() }
                 .gesture(DragGesture(minimumDistance: 4)
                     .onChanged { v in
-                        box.move((v.translation.width - drag.width) * 2, (v.translation.height - drag.height) * 2)
+                        let dx = Double(v.translation.width - drag.width)
+                        let dy = Double(v.translation.height - drag.height)
+                        box.move(dx * 2, dy * 2)
                         drag = v.translation
                     }
                     .onEnded { _ in drag = .zero })
