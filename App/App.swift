@@ -1,8 +1,8 @@
 import SwiftUI
 
 // ===== TON SITE : change seulement ces deux lignes =====
-let siteNom = ystream
-let siteAdresse = https://ystreamz.xyz
+let siteNom = "ystreamz"
+let siteAdresse = "https://ystreamz.xyz"
 
 @main
 struct TelecommandeApp: App {
